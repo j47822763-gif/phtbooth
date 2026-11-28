@@ -95,8 +95,10 @@ function draw() {
         n.style.transformOrigin = 'center center';
         n.style.transform = `rotate(${Number(a.rotation) || 0}deg)`;
         n.style.display = 'flex';
-        n.style.alignItems = 'center';
-        n.style.justifyContent = 'center';
+        n.style.alignItems = a.type === 'text' ? 'flex-start' : 'center';
+        n.style.justifyContent = a.type === 'text' ? 'flex-start' : 'center';
+        n.style.padding = '0';
+        margin = '0';
 
         if (a.type === 'frame') {
             n.textContent = '＋ PHOTO';
@@ -116,6 +118,10 @@ function draw() {
             n.style.color = a.color;
             n.style.whiteSpace = 'nowrap';
             n.style.lineHeight = '1';
+            n.style.margin = '0';
+            n.style.padding = '0';
+            n.style.textAlign = 'left';
+            n.style.transformOrigin = 'top left';
 
             const mc = document.createElement('canvas');
             const ctx = mc.getContext('2d');
@@ -130,8 +136,8 @@ function draw() {
                 : 1;
 
             n.style.transform =
-                `rotate(${Number(a.rotation) || 0}deg) ` +
-                `scale(${fitScale * (a.flipH ? -1 : 1)}, ${a.flipV ? -1 : 1})`;
+            `rotate(${Number(a.rotation) || 0}deg) ` +
+            `scale(${fitScale * (a.flipH ? -1 : 1)}, ${a.flipV ? -1 : 1})`;
         }
 
         else if (a.type === 'image') {
