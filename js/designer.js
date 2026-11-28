@@ -16,6 +16,8 @@ let d = {
 let sel = null;
 let drag = null;
 
+const MIN_SIZE = 1;
+
 function el(type, o = {}) {
     return {
         id: uid(),
@@ -41,6 +43,10 @@ function getSelected() {
     return d.elements.find(a => a.id === sel);
 }
 
+function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+}
+
 function sizeCanvas() {
     let h = 600;
     let w = h * d.width / d.height;
@@ -57,6 +63,10 @@ function sizeCanvas() {
 
     draw();
 }
+
+/* =====================================================
+   DRAW CANVAS
+===================================================== */
 
 function draw() {
     cv.innerHTML = '';
@@ -76,12 +86,14 @@ function draw() {
 
         n.dataset.id = a.id;
 
+        n.style.position = 'absolute';
         n.style.left = a.x + '%';
         n.style.top = a.y + '%';
         n.style.width = a.w + '%';
         n.style.height = a.h + '%';
-
         n.style.boxSizing = 'border-box';
+        n.style.transformOrigin = 'center center';
+        n.style.transform = `rotate(${Number(a.rotation) || 0}deg)`;
         n.style.display = 'flex';
         n.style.alignItems = 'center';
         n.style.justifyContent = 'center';
@@ -117,13 +129,9 @@ function draw() {
                 ? availableWidth / textWidth
                 : 1;
 
-            n.style.transformOrigin = 'center center';
-
             n.style.transform =
-                `rotate(${a.rotation || 0}deg) ` +
+                `rotate(${Number(a.rotation) || 0}deg) ` +
                 `scale(${fitScale * (a.flipH ? -1 : 1)}, ${a.flipV ? -1 : 1})`;
-
-            n.style.color = a.color;
         }
 
         else if (a.type === 'image') {
@@ -131,7 +139,11 @@ function draw() {
             n.style.backgroundPosition = 'center';
             n.style.backgroundRepeat = 'no-repeat';
             n.style.backgroundSize = 'contain';
-            n.style.pointerEvents = 'none';
+        }
+
+        // Add editing handles to the selected element.
+        if (a.id === sel) {
+            addTransformHandles(n);
         }
 
         cv.appendChild(n);
@@ -139,6 +151,96 @@ function draw() {
 
     renderLayers();
 }
+
+/* =====================================================
+   TRANSFORM HANDLES
+===================================================== */
+
+function addTransformHandles(node) {
+    const handleStyle = `
+        position:absolute;
+        width:12px;
+        height:12px;
+        background:#818cf8;
+        border:2px solid white;
+        border-radius:3px;
+        box-sizing:border-box;
+        z-index:20;
+        pointer-events:auto;
+        touch-action:none;
+    `;
+
+    const positions = {
+        nw: 'left:-7px;top:-7px;cursor:nwse-resize;',
+        ne: 'right:-7px;top:-7px;cursor:nesw-resize;',
+        sw: 'left:-7px;bottom:-7px;cursor:nesw-resize;',
+        se: 'right:-7px;bottom:-7px;cursor:nwse-resize;'
+    };
+
+    Object.entries(positions).forEach(([name, position]) => {
+        const handle = document.createElement('div');
+
+        handle.className = 'resize-handle';
+        handle.dataset.handle = name;
+        handle.style.cssText = handleStyle + position;
+
+        node.appendChild(handle);
+    });
+
+    // Rotation stem.
+    const stem = document.createElement('div');
+
+    stem.style.cssText = `
+        position:absolute;
+        left:50%;
+        top:-27px;
+        width:2px;
+        height:20px;
+        background:#818cf8;
+        transform:translateX(-50%);
+        pointer-events:none;
+        z-index:19;
+    `;
+
+    node.appendChild(stem);
+
+    // Rotation handle.
+    const rotate = document.createElement('div');
+
+    rotate.className = 'rotate-handle';
+    rotate.dataset.handle = 'rotate';
+
+    rotate.innerHTML = '↻';
+
+    rotate.style.cssText = `
+        position:absolute;
+        left:50%;
+        top:-39px;
+        transform:translateX(-50%);
+        width:22px;
+        height:22px;
+        border-radius:50%;
+        background:#4f46e5;
+        color:white;
+        border:2px solid white;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        font-size:15px;
+        font-weight:bold;
+        cursor:grab;
+        z-index:25;
+        pointer-events:auto;
+        touch-action:none;
+        box-shadow:0 1px 5px rgba(0,0,0,.25);
+    `;
+
+    node.appendChild(rotate);
+}
+
+/* =====================================================
+   LAYERS
+===================================================== */
 
 function renderLayers() {
     $('layers').innerHTML = '';
@@ -165,11 +267,20 @@ function renderLayers() {
     });
 }
 
-// Drag elements using the canvas.
+/* =====================================================
+   POINTER INTERACTION
+   Move / Resize / Rotate
+===================================================== */
+
 cv.onpointerdown = e => {
     const node = e.target.closest('.el');
 
-    if (!node) return;
+    if (!node) {
+        sel = null;
+        sync();
+        draw();
+        return;
+    }
 
     const a = d.elements.find(x => x.id === node.dataset.id);
 
@@ -179,12 +290,32 @@ cv.onpointerdown = e => {
 
     sel = a.id;
 
+    const handle = e.target.dataset.handle || 'move';
+    const rect = cv.getBoundingClientRect();
+
+    const centerX = rect.left + (a.x + a.w / 2) / 100 * rect.width;
+    const centerY = rect.top + (a.y + a.h / 2) / 100 * rect.height;
+
+    const startAngle = Math.atan2(
+        e.clientY - centerY,
+        e.clientX - centerX
+    ) * 180 / Math.PI;
+
     drag = {
         id: a.id,
+        type: handle,
         startX: e.clientX,
         startY: e.clientY,
+
         originalX: a.x,
-        originalY: a.y
+        originalY: a.y,
+        originalW: a.w,
+        originalH: a.h,
+        originalRotation: Number(a.rotation) || 0,
+
+        centerX,
+        centerY,
+        startAngle
     };
 
     cv.setPointerCapture(e.pointerId);
@@ -202,42 +333,111 @@ cv.onpointermove = e => {
 
     const rect = cv.getBoundingClientRect();
 
-    a.x = Math.max(
-        0,
-        Math.min(
-            100 - a.w,
-            drag.originalX +
-                (e.clientX - drag.startX) / rect.width * 100
-        )
-    );
+    const dx = (e.clientX - drag.startX) / rect.width * 100;
+    const dy = (e.clientY - drag.startY) / rect.height * 100;
 
-    a.y = Math.max(
-        0,
-        Math.min(
-            100 - a.h,
-            drag.originalY +
-                (e.clientY - drag.startY) / rect.height * 100
-        )
-    );
+    /* ---------------------------------------------
+       MOVE
+    --------------------------------------------- */
 
-    const node = cv.querySelector(`[data-id="${a.id}"]`);
+    if (drag.type === 'move') {
+        a.x = clamp(
+            drag.originalX + dx,
+            0,
+            100 - a.w
+        );
 
-    if (node) {
-        node.style.left = a.x + '%';
-        node.style.top = a.y + '%';
+        a.y = clamp(
+            drag.originalY + dy,
+            0,
+            100 - a.h
+        );
     }
 
-    $('x').value = a.x.toFixed(2);
-    $('y').value = a.y.toFixed(2);
+    /* ---------------------------------------------
+       ROTATE
+    --------------------------------------------- */
+
+    else if (drag.type === 'rotate') {
+        const currentAngle = Math.atan2(
+            e.clientY - drag.centerY,
+            e.clientX - drag.centerX
+        ) * 180 / Math.PI;
+
+        let difference = currentAngle - drag.startAngle;
+
+        // Keep rotation continuous while crossing -180/180.
+        if (difference > 180) difference -= 360;
+        if (difference < -180) difference += 360;
+
+        a.rotation = Math.round(
+            drag.originalRotation + difference
+        );
+    }
+
+    /* ---------------------------------------------
+       RESIZE
+    --------------------------------------------- */
+
+    else {
+        // Convert pointer movement into the element's
+        // unrotated coordinate space.
+        const angle = (Number(a.rotation) || 0) * Math.PI / 180;
+
+        const localDX = dx * Math.cos(angle) + dy * Math.sin(angle);
+        const localDY = -dx * Math.sin(angle) + dy * Math.cos(angle);
+
+        let x = drag.originalX;
+        let y = drag.originalY;
+        let w = drag.originalW;
+        let h = drag.originalH;
+
+        if (drag.type.includes('e')) {
+            w = drag.originalW + localDX;
+        }
+
+        if (drag.type.includes('w')) {
+            w = drag.originalW - localDX;
+            x = drag.originalX + localDX;
+        }
+
+        if (drag.type.includes('s')) {
+            h = drag.originalH + localDY;
+        }
+
+        if (drag.type.includes('n')) {
+            h = drag.originalH - localDY;
+            y = drag.originalY + localDY;
+        }
+
+        // Keep dimensions within the canvas.
+        w = Math.max(MIN_SIZE, w);
+        h = Math.max(MIN_SIZE, h);
+
+        x = clamp(x, 0, 100 - w);
+        y = clamp(y, 0, 100 - h);
+
+        a.x = x;
+        a.y = y;
+        a.w = w;
+        a.h = h;
+    }
+
+    sync();
+    draw();
 };
 
-cv.onpointerup = () => {
+function stopDrag() {
     drag = null;
-};
+}
 
-cv.onpointercancel = () => {
-    drag = null;
-};
+cv.onpointerup = stopDrag;
+cv.onpointercancel = stopDrag;
+cv.onlostpointercapture = stopDrag;
+
+/* =====================================================
+   PROPERTY SIDEBAR
+===================================================== */
 
 function sync() {
     const a = getSelected();
@@ -307,11 +507,13 @@ function update() {
         a.flipV = $('flipV').checked;
     }
 
-    a.x = Math.max(0, Math.min(100 - a.w, Number($('x').value) || 0));
-    a.y = Math.max(0, Math.min(100 - a.h, Number($('y').value) || 0));
-    a.w = Math.max(1, Math.min(100, Number($('w').value) || 1));
-    a.h = Math.max(1, Math.min(100, Number($('h').value) || 1));
+    a.w = clamp(Number($('w').value) || 1, MIN_SIZE, 100);
+    a.h = clamp(Number($('h').value) || 1, MIN_SIZE, 100);
 
+    a.x = clamp(Number($('x').value) || 0, 0, 100 - a.w);
+    a.y = clamp(Number($('y').value) || 0, 0, 100 - a.h);
+
+    sync();
     draw();
 }
 
@@ -332,6 +534,10 @@ function update() {
     $(id).oninput = update;
     $(id).onchange = update;
 });
+
+/* =====================================================
+   ROTATION BUTTONS
+===================================================== */
 
 $('rotateLeft').onclick = () => {
     const a = getSelected();
@@ -368,6 +574,10 @@ $('resetTransform').onclick = () => {
     draw();
 };
 
+/* =====================================================
+   ADD ELEMENTS
+===================================================== */
+
 $('frame').onclick = () => {
     const a = el('frame', {
         y: 8 + d.elements.filter(x => x.type === 'frame').length * 23
@@ -399,6 +609,10 @@ $('delete').onclick = () => {
     sync();
     draw();
 };
+
+/* =====================================================
+   FORMAT
+===================================================== */
 
 $('format').onchange = () => {
     d.format = $('format').value;
@@ -433,6 +647,10 @@ $('format').onchange = () => {
     };
 });
 
+/* =====================================================
+   BACKGROUND
+===================================================== */
+
 $('bg').oninput = () => {
     d.bg = $('bg').value;
     draw();
@@ -445,6 +663,10 @@ $('background').onchange = async e => {
 
     draw();
 };
+
+/* =====================================================
+   LOGO / IMAGE
+===================================================== */
 
 $('logo').onchange = async e => {
     if (!e.target.files[0]) return;
@@ -463,6 +685,10 @@ $('logo').onchange = async e => {
     sync();
     draw();
 };
+
+/* =====================================================
+   PRESETS
+===================================================== */
 
 function preset(p) {
     d.elements = [];
@@ -587,19 +813,27 @@ document.querySelectorAll('[data-preset]').forEach(b => {
     b.onclick = () => preset(b.dataset.preset);
 });
 
+/* =====================================================
+   SAVE TEMPLATE
+===================================================== */
+
 $('save').onclick = async () => {
     d.name = $('name').value.trim() || 'Untitled';
     d.updated = Date.now();
 
     if (!d.id) d.id = uid();
 
-    // Store all template settings, including rotation and flips.
+    // Save dimensions, positions, rotation, and flip settings.
     const saved = JSON.parse(JSON.stringify(d));
 
     await DB.put(saved);
 
     toast('Template saved!');
 };
+
+/* =====================================================
+   LOAD TEMPLATE / INITIALIZE
+===================================================== */
 
 (async () => {
     const id = new URLSearchParams(location.search).get('edit');
