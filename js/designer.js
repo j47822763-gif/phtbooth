@@ -47,6 +47,10 @@ function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
 }
 
+/* =====================================================
+   CANVAS SIZE
+===================================================== */
+
 function sizeCanvas() {
     let h = 600;
     let w = h * d.width / d.height;
@@ -76,6 +80,10 @@ function draw() {
         ? `url("${d.background}")`
         : 'none';
 
+    cv.style.backgroundSize = '100% 100%';
+    cv.style.backgroundPosition = 'center';
+    cv.style.backgroundRepeat = 'no-repeat';
+
     d.elements.forEach(a => {
         const n = document.createElement('div');
 
@@ -93,14 +101,14 @@ function draw() {
         n.style.height = a.h + '%';
         n.style.boxSizing = 'border-box';
         n.style.transformOrigin = 'center center';
-        n.style.transform = `rotate(${Number(a.rotation) || 0}deg)`;
         n.style.display = 'flex';
-        n.style.alignItems = a.type === 'text' ? 'flex-start' : 'center';
-        n.style.justifyContent = a.type === 'text' ? 'flex-start' : 'center';
+        n.style.margin = '0';
         n.style.padding = '0';
-        margin = '0';
 
         if (a.type === 'frame') {
+            n.style.alignItems = 'center';
+            n.style.justifyContent = 'center';
+            n.style.transform = `rotate(${Number(a.rotation) || 0}deg)`;
             n.textContent = '＋ PHOTO';
             n.style.background = '#eee8df';
             n.style.border = '1px dashed #aaa';
@@ -108,19 +116,26 @@ function draw() {
         }
 
         else if (a.type === 'text') {
-            n.textContent = a.text;
-
             const fontSize = a.size / 100 * cv.clientWidth;
 
+            n.textContent = a.text;
+
+            // Remove all internal spacing.
+            n.style.display = 'block';
+            n.style.margin = '0';
+            n.style.padding = '0';
+            n.style.border = '0';
+            n.style.textAlign = 'left';
+            n.style.alignItems = 'flex-start';
+            n.style.justifyContent = 'flex-start';
+
+            // Position text at the exact top-left of its box.
             n.style.fontFamily = `"${a.font}", sans-serif`;
             n.style.fontSize = fontSize + 'px';
             n.style.fontWeight = a.weight;
             n.style.color = a.color;
             n.style.whiteSpace = 'nowrap';
             n.style.lineHeight = '1';
-            n.style.margin = '0';
-            n.style.padding = '0';
-            n.style.textAlign = 'left';
             n.style.transformOrigin = 'top left';
 
             const mc = document.createElement('canvas');
@@ -136,18 +151,20 @@ function draw() {
                 : 1;
 
             n.style.transform =
-            `rotate(${Number(a.rotation) || 0}deg) ` +
-            `scale(${fitScale * (a.flipH ? -1 : 1)}, ${a.flipV ? -1 : 1})`;
+                `rotate(${Number(a.rotation) || 0}deg) ` +
+                `scale(${fitScale * (a.flipH ? -1 : 1)}, ${a.flipV ? -1 : 1})`;
         }
 
         else if (a.type === 'image') {
+            n.style.alignItems = 'center';
+            n.style.justifyContent = 'center';
+            n.style.transform = `rotate(${Number(a.rotation) || 0}deg)`;
             n.style.backgroundImage = `url("${a.src}")`;
             n.style.backgroundPosition = 'center';
             n.style.backgroundRepeat = 'no-repeat';
             n.style.backgroundSize = 'contain';
         }
 
-        // Add editing handles to the selected element.
         if (a.id === sel) {
             addTransformHandles(n);
         }
@@ -159,7 +176,7 @@ function draw() {
 }
 
 /* =====================================================
-   TRANSFORM HANDLES
+   RESIZE AND ROTATE HANDLES
 ===================================================== */
 
 function addTransformHandles(node) {
@@ -193,7 +210,6 @@ function addTransformHandles(node) {
         node.appendChild(handle);
     });
 
-    // Rotation stem.
     const stem = document.createElement('div');
 
     stem.style.cssText = `
@@ -210,12 +226,10 @@ function addTransformHandles(node) {
 
     node.appendChild(stem);
 
-    // Rotation handle.
     const rotate = document.createElement('div');
 
     rotate.className = 'rotate-handle';
     rotate.dataset.handle = 'rotate';
-
     rotate.innerHTML = '↻';
 
     rotate.style.cssText = `
@@ -274,8 +288,7 @@ function renderLayers() {
 }
 
 /* =====================================================
-   POINTER INTERACTION
-   Move / Resize / Rotate
+   MOVE / RESIZE / ROTATE
 ===================================================== */
 
 cv.onpointerdown = e => {
@@ -312,13 +325,11 @@ cv.onpointerdown = e => {
         type: handle,
         startX: e.clientX,
         startY: e.clientY,
-
         originalX: a.x,
         originalY: a.y,
         originalW: a.w,
         originalH: a.h,
         originalRotation: Number(a.rotation) || 0,
-
         centerX,
         centerY,
         startAngle
@@ -342,27 +353,10 @@ cv.onpointermove = e => {
     const dx = (e.clientX - drag.startX) / rect.width * 100;
     const dy = (e.clientY - drag.startY) / rect.height * 100;
 
-    /* ---------------------------------------------
-       MOVE
-    --------------------------------------------- */
-
     if (drag.type === 'move') {
-        a.x = clamp(
-            drag.originalX + dx,
-            0,
-            100 - a.w
-        );
-
-        a.y = clamp(
-            drag.originalY + dy,
-            0,
-            100 - a.h
-        );
+        a.x = clamp(drag.originalX + dx, 0, 100 - a.w);
+        a.y = clamp(drag.originalY + dy, 0, 100 - a.h);
     }
-
-    /* ---------------------------------------------
-       ROTATE
-    --------------------------------------------- */
 
     else if (drag.type === 'rotate') {
         const currentAngle = Math.atan2(
@@ -372,22 +366,13 @@ cv.onpointermove = e => {
 
         let difference = currentAngle - drag.startAngle;
 
-        // Keep rotation continuous while crossing -180/180.
         if (difference > 180) difference -= 360;
         if (difference < -180) difference += 360;
 
-        a.rotation = Math.round(
-            drag.originalRotation + difference
-        );
+        a.rotation = Math.round(drag.originalRotation + difference);
     }
 
-    /* ---------------------------------------------
-       RESIZE
-    --------------------------------------------- */
-
     else {
-        // Convert pointer movement into the element's
-        // unrotated coordinate space.
         const angle = (Number(a.rotation) || 0) * Math.PI / 180;
 
         const localDX = dx * Math.cos(angle) + dy * Math.sin(angle);
@@ -398,25 +383,18 @@ cv.onpointermove = e => {
         let w = drag.originalW;
         let h = drag.originalH;
 
-        if (drag.type.includes('e')) {
-            w = drag.originalW + localDX;
-        }
-
+        if (drag.type.includes('e')) w = drag.originalW + localDX;
         if (drag.type.includes('w')) {
             w = drag.originalW - localDX;
             x = drag.originalX + localDX;
         }
 
-        if (drag.type.includes('s')) {
-            h = drag.originalH + localDY;
-        }
-
+        if (drag.type.includes('s')) h = drag.originalH + localDY;
         if (drag.type.includes('n')) {
             h = drag.originalH - localDY;
             y = drag.originalY + localDY;
         }
 
-        // Keep dimensions within the canvas.
         w = Math.max(MIN_SIZE, w);
         h = Math.max(MIN_SIZE, h);
 
@@ -442,7 +420,7 @@ cv.onpointercancel = stopDrag;
 cv.onlostpointercapture = stopDrag;
 
 /* =====================================================
-   PROPERTY SIDEBAR
+   SIDEBAR CONTROLS
 ===================================================== */
 
 function sync() {
@@ -486,12 +464,7 @@ function sync() {
         $(id).disabled = !isText;
     });
 
-    [
-        'x',
-        'y',
-        'w',
-        'h'
-    ].forEach(id => {
+    ['x', 'y', 'w', 'h'].forEach(id => {
         $(id).disabled = !a;
     });
 }
@@ -507,7 +480,6 @@ function update() {
         a.size = Math.max(8, Number($('size').value) || 24);
         a.weight = Number($('weight').value) || 700;
         a.color = $('color').value;
-
         a.rotation = Number($('rotation').value) || 0;
         a.flipH = $('flipH').checked;
         a.flipV = $('flipV').checked;
@@ -515,7 +487,6 @@ function update() {
 
     a.w = clamp(Number($('w').value) || 1, MIN_SIZE, 100);
     a.h = clamp(Number($('h').value) || 1, MIN_SIZE, 100);
-
     a.x = clamp(Number($('x').value) || 0, 0, 100 - a.w);
     a.y = clamp(Number($('y').value) || 0, 0, 100 - a.h);
 
@@ -524,18 +495,9 @@ function update() {
 }
 
 [
-    'content',
-    'x',
-    'y',
-    'w',
-    'h',
-    'font',
-    'size',
-    'weight',
-    'color',
-    'rotation',
-    'flipH',
-    'flipV'
+    'content', 'x', 'y', 'w', 'h',
+    'font', 'size', 'weight', 'color',
+    'rotation', 'flipH', 'flipV'
 ].forEach(id => {
     $(id).oninput = update;
     $(id).onchange = update;
@@ -547,7 +509,6 @@ function update() {
 
 $('rotateLeft').onclick = () => {
     const a = getSelected();
-
     if (!a || a.type !== 'text') return;
 
     a.rotation = (Number(a.rotation || 0) - 90) % 360;
@@ -558,7 +519,6 @@ $('rotateLeft').onclick = () => {
 
 $('rotateRight').onclick = () => {
     const a = getSelected();
-
     if (!a || a.type !== 'text') return;
 
     a.rotation = (Number(a.rotation || 0) + 90) % 360;
@@ -569,7 +529,6 @@ $('rotateRight').onclick = () => {
 
 $('resetTransform').onclick = () => {
     const a = getSelected();
-
     if (!a || a.type !== 'text') return;
 
     a.rotation = 0;
@@ -597,9 +556,7 @@ $('frame').onclick = () => {
 };
 
 $('text').onclick = () => {
-    const a = el('text', {
-        y: 85
-    });
+    const a = el('text', { y: 85 });
 
     d.elements.push(a);
     sel = a.id;
@@ -648,7 +605,6 @@ $('format').onchange = () => {
     $(id).oninput = () => {
         d.width = Math.max(1, Number($('width').value) || 1);
         d.height = Math.max(1, Number($('height').value) || 1);
-
         sizeCanvas();
     };
 });
@@ -666,7 +622,6 @@ $('background').onchange = async e => {
     if (!e.target.files[0]) return;
 
     d.background = await fileData(e.target.files[0]);
-
     draw();
 };
 
@@ -705,25 +660,21 @@ function preset(p) {
         d.height = 6;
 
         for (let i = 0; i < 3; i++) {
-            d.elements.push(
-                el('frame', {
-                    x: 12,
-                    y: 5 + i * 24,
-                    w: 76,
-                    h: 21
-                })
-            );
+            d.elements.push(el('frame', {
+                x: 12,
+                y: 5 + i * 24,
+                w: 76,
+                h: 21
+            }));
         }
 
-        d.elements.push(
-            el('text', {
-                x: 8,
-                y: 82,
-                w: 84,
-                text: 'CTRLZi • PHOTOBOOTH',
-                size: 15
-            })
-        );
+        d.elements.push(el('text', {
+            x: 8,
+            y: 82,
+            w: 84,
+            text: 'CTRLZi • PHOTOBOOTH',
+            size: 15
+        }));
     }
 
     if (p === 'collage') {
@@ -732,25 +683,21 @@ function preset(p) {
         d.height = 6;
 
         for (let i = 0; i < 4; i++) {
-            d.elements.push(
-                el('frame', {
-                    x: 7 + i % 2 * 49,
-                    y: 7 + Math.floor(i / 2) * 39,
-                    w: 43,
-                    h: 34
-                })
-            );
+            d.elements.push(el('frame', {
+                x: 7 + i % 2 * 49,
+                y: 7 + Math.floor(i / 2) * 39,
+                w: 43,
+                h: 34
+            }));
         }
 
-        d.elements.push(
-            el('text', {
-                x: 7,
-                y: 87,
-                w: 86,
-                text: 'A DAY TO REMEMBER',
-                size: 18
-            })
-        );
+        d.elements.push(el('text', {
+            x: 7,
+            y: 87,
+            w: 86,
+            text: 'A DAY TO REMEMBER',
+            size: 18
+        }));
     }
 
     if (p === 'single') {
@@ -759,12 +706,7 @@ function preset(p) {
         d.height = 6;
 
         d.elements.push(
-            el('frame', {
-                x: 8,
-                y: 6,
-                w: 84,
-                h: 75
-            }),
+            el('frame', { x: 8, y: 6, w: 84, h: 75 }),
             el('text', {
                 x: 8,
                 y: 85,
@@ -781,18 +723,8 @@ function preset(p) {
         d.height = 6;
 
         d.elements.push(
-            el('frame', {
-                x: 7,
-                y: 7,
-                w: 41,
-                h: 77
-            }),
-            el('frame', {
-                x: 52,
-                y: 7,
-                w: 41,
-                h: 77
-            }),
+            el('frame', { x: 7, y: 7, w: 41, h: 77 }),
+            el('frame', { x: 52, y: 7, w: 41, h: 77 }),
             el('text', {
                 x: 7,
                 y: 88,
@@ -806,7 +738,6 @@ function preset(p) {
     $('format').value = d.format;
     $('width').value = d.width;
     $('height').value = d.height;
-
     $('custom').hidden = d.format !== 'custom';
 
     sel = null;
@@ -829,7 +760,6 @@ $('save').onclick = async () => {
 
     if (!d.id) d.id = uid();
 
-    // Save dimensions, positions, rotation, and flip settings.
     const saved = JSON.parse(JSON.stringify(d));
 
     await DB.put(saved);
@@ -838,7 +768,7 @@ $('save').onclick = async () => {
 };
 
 /* =====================================================
-   LOAD TEMPLATE / INITIALIZE
+   LOAD TEMPLATE
 ===================================================== */
 
 (async () => {
