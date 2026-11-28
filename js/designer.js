@@ -354,8 +354,8 @@ cv.onpointermove = e => {
     const dy = (e.clientY - drag.startY) / rect.height * 100;
 
     if (drag.type === 'move') {
-        a.x = clamp(drag.originalX + dx, 0, 100 - a.w);
-        a.y = clamp(drag.originalY + dy, 0, 100 - a.h);
+    a.x = drag.originalX + dx;
+    a.y = drag.originalY + dy;
     }
 
     else if (drag.type === 'rotate') {
@@ -398,8 +398,9 @@ cv.onpointermove = e => {
         w = Math.max(MIN_SIZE, w);
         h = Math.max(MIN_SIZE, h);
 
-        x = clamp(x, 0, 100 - w);
-        y = clamp(y, 0, 100 - h);
+        // Allow resizing beyond canvas boundaries.
+        x = x;
+        y = y;
 
         a.x = x;
         a.y = y;
@@ -487,8 +488,8 @@ function update() {
 
     a.w = clamp(Number($('w').value) || 1, MIN_SIZE, 100);
     a.h = clamp(Number($('h').value) || 1, MIN_SIZE, 100);
-    a.x = clamp(Number($('x').value) || 0, 0, 100 - a.w);
-    a.y = clamp(Number($('y').value) || 0, 0, 100 - a.h);
+    a.x = Number($('x').value) || 0;
+    a.y = Number($('y').value) || 0;
 
     sync();
     draw();
