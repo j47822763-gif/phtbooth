@@ -8,3 +8,37 @@
 @media(min-width:1200px){.camera{min-height:560px}}
 @media(max-width:850px){.capgrid{grid-template-columns:1fr;padding:24px 18px}.camera{min-height:360px;max-height:none}}
 @media(max-width:560px){.camera{min-height:280px;aspect-ratio:4/3}}
+
+#canvas {
+    position: relative;
+    overflow: visible;
+    isolation: isolate;
+    touch-action: none;
+}
+
+#canvas .el {
+    position: absolute;
+    box-sizing: border-box;
+    user-select: none;
+    cursor: move;
+    touch-action: none;
+}
+
+#canvas .el.sel {
+    outline: 1px solid #818cf8;
+    outline-offset: 1px;
+}
+
+#canvas .resize-handle,
+#canvas .rotate-handle {
+    display: block;
+}
+
+#canvas .resize-handle:hover {
+    background: #4338ca !important;
+    transform: scale(1.2);
+}
+
+#canvas .rotate-handle:hover {
+    background: #312e81 !important;
+}
