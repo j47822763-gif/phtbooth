@@ -42,3 +42,37 @@
 #canvas .rotate-handle:hover {
     background: #312e81 !important;
 }
+
+#canvas {
+    position: relative;
+    overflow: visible !important;
+    isolation: isolate;
+    touch-action: none;
+}
+
+#canvas .el {
+    position: absolute;
+    box-sizing: border-box;
+    user-select: none;
+    cursor: move;
+    touch-action: none;
+}
+
+#canvas .el.sel {
+    outline: 1px solid #818cf8;
+    outline-offset: 0;
+}
+
+#canvas .el:not(.sel) {
+    padding: 0;
+    margin: 0;
+}
+
+#canvas .resize-handle:hover {
+    background: #4338ca !important;
+    transform: scale(1.2);
+}
+
+#canvas .rotate-handle:hover {
+    background: #312e81 !important;
+}
